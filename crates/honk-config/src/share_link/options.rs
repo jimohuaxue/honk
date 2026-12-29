@@ -231,13 +231,23 @@ pub(super) fn apply_tls(
     {
         return Err(invalid_tls());
     }
-    if reality && !matches!(protocol, NodeProtocol::VLess | NodeProtocol::Trojan) {
+    if reality && !protocol.supports_reality_link() {
         return Err(query_error(
             source,
             &["reality_public_key"],
             "invalid-config-value",
-            "REALITY share-link parameters are supported only for VLESS and Trojan",
+            "REALITY share-link parameters require VLESS, Trojan or AnyTLS",
         ));
+    }
+    if reality && protocol == NodeProtocol::AnyTLS {
+        for key in ["pbk", "sid", "spx"] {
+            let mut values = query.values(key);
+            if let Some(first) = values.next()
+                && values.any(|value| value != first)
+            {
+                return Err(invalid_tls());
+            }
+        }
     }
 
     if let Some(tls) = node.tls_mut() {

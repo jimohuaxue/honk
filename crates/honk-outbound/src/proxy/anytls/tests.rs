@@ -107,6 +107,34 @@ fn zero_idle_anytls_node(name: &str) -> Node {
 }
 
 #[tokio::test]
+async fn anytls_reality_rejects_incomplete_peer_before_connecting() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut node = anytls_node("incomplete");
+    node.host = addr.ip().to_string();
+    node.port = addr.port();
+    node.address = addr.to_string();
+    node.anytls_mut().unwrap().tls.reality_short_id = Some("aa".into());
+    node.id = node.derive_id();
+    let result = dial_session(
+        &node,
+        &node.address,
+        Duration::from_millis(100),
+        None,
+        Arc::new(PaddingState::default()),
+        InboundPayloadBudget::new(INBOUND_PAYLOAD_BUDGET),
+    )
+    .await;
+    let error = result.err().expect("missing REALITY key must fail");
+    assert!(error.to_string().contains("reality_public_key"), "{error}");
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), listener.accept())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn stalled_tls_session_dial_respects_its_own_deadline() {
     // Given: the proxy accepts TCP but never sends a TLS ServerHello.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

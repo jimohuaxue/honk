@@ -261,10 +261,26 @@ impl Node {
         if self.uses_tls() {
             tls.validate_pin()?;
         }
-        let reality = tls
+        let key = tls
             .effective_reality_public_key()
-            .map_err(|message| ValidationFailure::new(Some("reality_public_key"), message))?
-            .is_some();
+            .map_err(|message| ValidationFailure::new(Some("reality_public_key"), message))?;
+        if self.anytls().is_some()
+            && let Some(key) = key
+        {
+            tls.check_reality_peer(key)
+                .map_err(|(field, message)| ValidationFailure::new(Some(field), message))?;
+            if tls.pin_sha256.is_some()
+                || tls.ech_enabled
+                || tls.ech_config.is_some()
+                || tls.ech_config_path.is_some()
+            {
+                return Err(ValidationFailure::new(
+                    Some("tls"),
+                    "AnyTLS REALITY cannot use a certificate pin or ECH",
+                ));
+            }
+        }
+        let reality = key.is_some();
         if !self.uses_tls()
             && !reality
             && (tls.ech_enabled || tls.ech_config.is_some() || tls.ech_config_path.is_some())

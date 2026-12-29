@@ -511,7 +511,7 @@ fn read_tls(
             );
             tls.reality_short_id = take_optional_string(&mut r, "short_id")?;
             reject_active_remainder(&r, "unsupported sing-box REALITY settings")?;
-            if !proto.capabilities().stream {
+            if !proto.supports_reality() {
                 errors.reject(At::Reality, "REALITY is unsupported for this protocol");
             }
             if !tls.enabled {
@@ -519,6 +519,8 @@ fn read_tls(
             }
             tls.reality_spider_x = Some("/".into());
             tls.enabled = true;
+        } else if proto == NodeProtocol::AnyTLS && r.values().any(active) {
+            errors.reject(At::Reality, "disabled AnyTLS REALITY has active settings");
         }
     }
     if let Some(ech) = ech {

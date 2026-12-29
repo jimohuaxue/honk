@@ -1,6 +1,6 @@
 //! AnyTLS proxy handler with sing-anytls session multiplexing.
 
-use crate::tls::TlsConnector;
+use crate::runtime::NodeRuntime;
 use async_trait::async_trait;
 use honk_config::node::Node;
 use sha2::{Digest, Sha256};
@@ -1456,7 +1456,7 @@ async fn dial_session(
     node: &Node,
     addr: &str,
     connect_timeout: Duration,
-    tls_connector: Option<Arc<TlsConnector>>,
+    runtime: Option<&NodeRuntime>,
     padding_state: Arc<PaddingState>,
     inbound_payload_budget: Arc<InboundPayloadBudget>,
 ) -> anyhow::Result<Arc<AnyTlsSession>> {
@@ -1465,7 +1465,7 @@ async fn dial_session(
         let padding = padding_state.snapshot();
         let settings = padding.settings_payload();
         let (read, write, auth) =
-            connect_transport(node, addr, connect_timeout, tls_connector, &padding).await?;
+            connect_transport(node, addr, connect_timeout, runtime, &padding).await?;
         AnyTlsSession::establish(
             addr,
             read,
@@ -1494,7 +1494,7 @@ async fn dial_runtime_session(
             node,
             &addr,
             timeout,
-            Some(runtime.anytls_tls_connector()?),
+            Some(&runtime),
             pool.padding_state(),
             pool.inbound_payload_budget(),
         ))
@@ -1515,26 +1515,32 @@ async fn connect_transport(
     node: &Node,
     addr: &str,
     connect_timeout: Duration,
-    tls_connector: Option<Arc<TlsConnector>>,
+    runtime: Option<&NodeRuntime>,
     padding: &PaddingScheme,
 ) -> anyhow::Result<(BoxedReader, BoxedWriter, Vec<u8>)> {
-    let password = node.anytls().unwrap().password.as_deref().unwrap_or("");
-    let auth = authentication_payload(password, padding);
+    let config = node.anytls().unwrap();
+    let auth = authentication_payload(config.password.as_deref().unwrap_or(""), padding);
+    // A REALITY peer must authenticate before establish() sends AnyTLS packet 0.
+    // Let the shared transport own the entire dial, including any admitted retry.
+    if config
+        .tls
+        .effective_reality_public_key()
+        .map_err(anyhow::Error::msg)?
+        .is_some()
+    {
+        node.validate_protocol()?;
+        let stream = super::transport::maybe_tls_wrap(node, None, connect_timeout).await?;
+        let (read, write) = tokio::io::split(stream);
+        return Ok((Box::new(read), Box::new(write), auth));
+    }
+    let connector = match runtime {
+        Some(runtime) => runtime.anytls_tls_connector()?,
+        None => Arc::new(crate::tls::build_connector(node)?),
+    };
     let tcp = crate::util::connect_proxy(addr, connect_timeout).await?;
     let tcp = crate::transport_quality::tcp::ObservedTcp::new(tcp);
     debug!("AnyTLS: TCP connected to {}", addr);
-
-    let connector = match tls_connector {
-        Some(connector) => connector,
-        None => Arc::new(crate::tls::build_connector(node)?),
-    };
-    let server_name = node
-        .anytls()
-        .unwrap()
-        .tls
-        .sni
-        .clone()
-        .unwrap_or_else(|| node.host().to_string());
+    let server_name = node.tls_server_name();
     let mut tls = tokio::time::timeout(connect_timeout, connector.connect(&server_name, tcp))
         .await
         .map_err(|_| {
@@ -1580,19 +1586,15 @@ impl AnyTlsHandler {
             let padding_state = Arc::clone(&padding_state);
             let inbound_payload_budget = Arc::clone(&inbound_payload_budget);
             async move {
-                let tls_connector = runtime
-                    .as_ref()
-                    .map(|runtime| runtime.anytls_tls_connector())
-                    .transpose()?;
                 let dial = dial_session(
                     &node,
                     &label,
                     Duration::from_secs(10),
-                    tls_connector,
+                    runtime.as_deref(),
                     padding_state,
                     inbound_payload_budget,
                 );
-                match runtime {
+                match &runtime {
                     Some(runtime) => runtime.transport_quality().scope(dial).await,
                     None => dial.await,
                 }

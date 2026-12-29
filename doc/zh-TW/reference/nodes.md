@@ -665,6 +665,8 @@ node {
 
 ### AnyTLS
 
+AnyTLS 搭配 REALITY（AnyReality）仍使用 `anytls://`，填入 `security=reality`、`pbk`、選用的 `sid` 及伺服器要求的 `sni`。honk 驗證伺服器身分後才會傳送 AnyTLS 憑證。此組合不接受憑證釘選、ECH 或結構化設定中的自訂 ALPN。連結內的 `alpn` 與一般 AnyTLS 一樣會被忽略。匯入 sing-box `tls.reality` 時，已停用但仍保留有效對端參數的節點會被拒絕。對端要求 Chrome 風格握手時，請設定 `global.tls_implementation: utls`；連結內的 `fp` 不會改變這個行程層級設定。
+
 | 連結輸入 | 節點欄位 / 行為 |
 | --- | --- |
 | userinfo secret | `password` 與 `anytls_password` |
@@ -802,7 +804,7 @@ key 為 Base64url，有無填充均可，解碼後是 32 位元組 X25519 key �
 
 ### REALITY 與 Vision
 
-在 VLESS 與 Trojan URL 連結中，`security=reality` 開啟 TLS 並對映 REALITY 查詢參數欄位，不再靜默回退到普通 PKI TLS。其他分享連結協定方案拒絕 REALITY 意圖；結構化 VMess REALITY 仍受支援。僅 VLESS 使用 `flow` 選擇 Vision。
+在 VLESS、Trojan 與 AnyTLS URL 連結中，`security=reality` 開啟 TLS 並對映 REALITY 查詢參數欄位，不再靜默回退到普通 PKI TLS。其他分享連結協定方案拒絕 REALITY 意圖；結構化 VMess REALITY 仍受支援。僅 VLESS 使用 `flow` 選擇 Vision。
 
 | Query | 意義 |
 | --- | --- |
@@ -861,7 +863,7 @@ REALITY 不使用 CA 驗證或 `skip_cert_verify`。目標 TLS 記錄的緩衝�
 - `ech=<base64>` 也能指定靜態清單。空 `ech`、`0` 和 `false` 關閉探索，不支援解析器 URL。
 - 這三個參數值中的 `+` 與 `%2B` 都表示加號，`%20` 表示空格。其他參數值仍按表單解碼。
 
-明文串流不能啟用 ECH。QUIC 與 AnyTLS 即使扁平欄位 `tls` 為假也使用 TLS。REALITY 忽略外部 ECH 檔案，但仍驗證內嵌內容。
+明文串流不能啟用 ECH。QUIC 與一般 AnyTLS 即使扁平欄位 `tls` 為假也使用 TLS。AnyTLS 搭配 REALITY 時拒絕 ECH 設定。其他 REALITY 節點忽略外部 ECH 檔案，但仍驗證內嵌內容。
 真正的 ECH 遭拒後交握失敗，不降級重試。無法選出支援的設定時，`utls` 傳送 ECH GREASE。
 探索使用引導解析器或系統第一部名稱伺服器，IP 位址略過探索。格式錯誤的回覆視為查無記錄並快取五分鐘，通訊端保護遭拒仍會中止撥號。
 

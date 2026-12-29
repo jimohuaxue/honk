@@ -603,6 +603,79 @@ mod share_link_security {
     const PUBLIC_KEY: &str = "jHkr1EmJCyQxjU0HXJlNblVdXB4Z7yODHJhgJ5lqmzc";
 
     #[test]
+    fn anytls_reality_preserves_peer_and_session_identity() {
+        let ordinary = "anytls://pw@example.com:443?sni=mask.example&min_idle_session=1";
+        let link = format!("{ordinary}&security=reality&pbk={PUBLIC_KEY}&sid=aa11&spx=%2Ftest");
+        let node = Node::from_share_link(&link).unwrap();
+        let tls = &node.anytls().unwrap().tls;
+        assert_eq!(tls.effective_reality_public_key(), Ok(Some(PUBLIC_KEY)));
+        assert_eq!(tls.reality_short_id.as_deref(), Some("aa11"));
+        assert_eq!(tls.reality_spider_x.as_deref(), Some("/test"));
+        assert_ne!(node.id, Node::from_share_link(ordinary).unwrap().id);
+        let other = Node::from_share_link(&link.replace("sid=aa11", "sid=aa22")).unwrap();
+        assert_ne!(node.id, other.id);
+        let exported = Node::from_share_link(&node.to_share_link().unwrap()).unwrap();
+        assert_eq!(node.outbound, exported.outbound);
+        let flat: Node = serde_json::from_value(serde_json::to_value(&node).unwrap()).unwrap();
+        assert_eq!(node.outbound, flat.outbound);
+        assert_eq!(node.id, flat.id);
+        assert!(!flat.uses_tls());
+        let mut raw = serde_json::to_value(&node).unwrap();
+        raw.as_object_mut().unwrap().remove("reality_spider_x");
+        raw.as_object_mut().unwrap().remove("id");
+        let implicit: Node = serde_json::from_value(raw).unwrap();
+        assert_eq!(
+            implicit.tls().unwrap().reality_spider_x.as_deref(),
+            Some("/")
+        );
+        assert!(implicit.to_share_link().is_ok());
+    }
+
+    #[test]
+    fn anytls_reality_flat_address_supplies_the_dial_host() {
+        let mut raw = serde_json::json!({
+            "name": "peer", "protocol": "anytls", "address": "peer.example:443", "port": 443,
+            "password": "pw", "tls": true, "reality_public_key": PUBLIC_KEY
+        });
+        let node: Node = serde_json::from_value(raw.clone()).unwrap();
+        assert_eq!(node.host, "peer.example");
+        assert_eq!(node.tls().unwrap().sni, None);
+        let canonical = Node::from_share_link(&format!(
+            "anytls://pw@peer.example:443?security=reality&pbk={PUBLIC_KEY}#peer"
+        ))
+        .unwrap();
+        assert_eq!(node.derive_id(), canonical.id);
+
+        raw["address"] = serde_json::json!("[2001:db8::1]:443");
+        assert!(serde_json::from_value::<Node>(raw).is_err());
+    }
+
+    #[test]
+    fn anytls_reality_rejects_incomplete_or_conflicting_settings() {
+        for query in ["security=reality", "pbk=", "pbk=AAA", "sid=aa", "spx=/"] {
+            assert!(
+                Node::from_share_link(&format!("anytls://pw@example.com:443?{query}")).is_err()
+            );
+        }
+        for extra in [
+            "tls=0",
+            "security=tls",
+            "sid=0",
+            "sid=zz",
+            "sid=001122334455667788",
+            "sid=11&sid=22",
+            "pbk=wrong",
+            "ech=1",
+            "pinSHA256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        ] {
+            let link = format!("anytls://pw@example.com:443?pbk={PUBLIC_KEY}&{extra}");
+            assert!(Node::from_share_link(&link).is_err(), "accepted {extra}");
+        }
+        let unsupported = format!("hy2://pw@example.com:443?security=reality&pbk={PUBLIC_KEY}");
+        assert!(Node::from_share_link(&unsupported).is_err());
+    }
+
+    #[test]
     fn trojan_reality_preserves_authentication_intent() {
         let node = Node::from_share_link(&format!(
             "trojan://pw@example.com:443?security=reality&pbk={PUBLIC_KEY}&sid=ab&spx=%2Fmask&sni=mask.example"

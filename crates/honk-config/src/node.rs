@@ -201,13 +201,13 @@ impl Node {
         }
     }
 
-    /// QUIC and AnyTLS always perform TLS. REALITY handles its own handshake.
+    /// Ordinary TLS connector admission. AnyTLS has implicit TLS unless it uses REALITY.
     pub fn uses_tls(&self) -> bool {
         self.datagram_ingress()
-            || self.anytls().is_some()
-            || self
-                .tls()
-                .is_some_and(|tls| tls.enabled && tls.effective_reality_public_key() == Ok(None))
+            || self.tls().is_some_and(|tls| {
+                (tls.enabled || self.anytls().is_some())
+                    && tls.effective_reality_public_key() == Ok(None)
+            })
     }
 
     fn tunnel_needs_dns(&self) -> bool {

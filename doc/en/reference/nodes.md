@@ -680,6 +680,8 @@ Original Clash/Mihomo `proxies` entries materialize `h3` when TUIC `alpn` is mis
 
 ### AnyTLS
 
+AnyTLS over REALITY (AnyReality) uses `anytls://` with `security=reality`, `pbk`, an optional `sid` and the server's `sni`. The peer must authenticate before honk sends AnyTLS credentials. This combination rejects certificate pins, ECH and structured ALPN overrides. As with ordinary AnyTLS, link `alpn` is ignored. When importing sing-box `tls.reality`, disable it only after clearing peer settings; disabled blocks with active settings are rejected. Use `global.tls_implementation: utls` for peers that require a Chrome-style handshake; `fp` in the link does not change this process-wide setting.
+
 | Link input | Node field / behavior |
 | --- | --- |
 | userinfo secret | `password` and `anytls_password` |
@@ -817,7 +819,7 @@ Optional `probability-min-max` padding segments may precede the first key, as in
 
 ### REALITY and Vision
 
-For VLESS and Trojan URL links, `security=reality` enables TLS and maps the REALITY query fields instead of silently falling back to ordinary PKI TLS. Other share-link schemes reject REALITY intent; structured VMess REALITY remains supported. Only VLESS uses `flow` to select Vision.
+For VLESS, Trojan and AnyTLS URL links, `security=reality` enables TLS and maps the REALITY query fields instead of silently falling back to ordinary PKI TLS. Other share-link schemes reject REALITY intent; structured VMess REALITY remains supported. Only VLESS uses `flow` to select Vision.
 
 | Query | Meaning |
 | --- | --- |
@@ -876,7 +878,7 @@ The list must be structurally valid, with at most 87,384 Base64 characters and 6
 - `ech=<base64>` also supplies a static list. Empty `ech`, `0` and `false` turn discovery off. Resolver URLs are unsupported.
 - A literal `+` and `%2B` both mean `+` in those three values. `%20` is a space. Other query values keep form decoding.
 
-Plaintext streams cannot enable ECH. QUIC and AnyTLS use TLS even when the flat `tls` flag is false. REALITY ignores external ECH files but inline syntax is still checked.
+Plaintext streams cannot enable ECH. QUIC and ordinary AnyTLS use TLS even when the flat `tls` flag is false. AnyTLS over REALITY rejects ECH settings. Other REALITY nodes ignore external ECH files but still check inline syntax.
 A rejected real ECH handshake fails without a plaintext retry. When no supported configuration is selected, `utls` sends ECH GREASE.
 Discovery uses the bootstrap resolver or the first system nameserver. IP literals skip discovery. Malformed answers count as misses for five minutes; a socket protection refusal still fails the dial.
 

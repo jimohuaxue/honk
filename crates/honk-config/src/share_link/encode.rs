@@ -558,16 +558,9 @@ pub(super) fn encode(node: &Node) -> Result<String, ConfigError> {
         && let Some(key) = tls
             .effective_reality_public_key()
             .map_err(|_| unsupported())?
+        && (!node.protocol().supports_reality_link() || tls.check_reality_peer(key).is_err())
     {
-        let sid = tls.reality_short_id.as_deref().unwrap_or("").trim();
-        if !(node.vless().is_some() || node.trojan().is_some())
-            || !crate::options::base64_decode_flexible(key).is_some_and(|k| k.len() == 32)
-            || sid.len() > 16
-            || !sid.len().is_multiple_of(2)
-            || !sid.bytes().all(|b| b.is_ascii_hexdigit())
-        {
-            return Err(unsupported());
-        }
+        return Err(unsupported());
     }
     let link = uri(node)?;
     // The import dialect can ignore unsupported claims. Compare *all* protocol fields, not just

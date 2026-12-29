@@ -489,9 +489,25 @@ fn apply_reality(
         return Ok(());
     };
     if !yaml_active(value) {
+        if protocol == NodeProtocol::AnyTLS
+            && let Some(reality) = value.as_mapping()
+            && has_active(
+                reality,
+                &[
+                    "public-key",
+                    "public_key",
+                    "short-id",
+                    "short_id",
+                    "spider-x",
+                    "spider_x",
+                ],
+            )
+        {
+            return Err("AnyTLS reality-opts must specify an active REALITY peer");
+        }
         return Ok(());
     }
-    if !protocol.capabilities().stream {
+    if !protocol.supports_reality() {
         return Err("REALITY is unsupported for this protocol");
     }
     if tls_explicit == Some(false) {

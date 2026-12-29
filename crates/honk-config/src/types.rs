@@ -32,6 +32,18 @@ pub struct ProtocolCapabilities {
 }
 
 impl NodeProtocol {
+    /// REALITY is independent of support for stream transports (WS, gRPC, XHTTP).
+    pub const fn supports_reality(self) -> bool {
+        matches!(
+            self,
+            Self::VLess | Self::Trojan | Self::VMess | Self::AnyTLS
+        )
+    }
+
+    pub(crate) const fn supports_reality_link(self) -> bool {
+        self.supports_reality() && !matches!(self, Self::VMess)
+    }
+
     pub const fn capabilities(self) -> ProtocolCapabilities {
         let (tls, stream, quic) = match self {
             Self::Trojan | Self::VMess | Self::VLess => (true, true, false),

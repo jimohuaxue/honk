@@ -236,7 +236,7 @@ impl FlatNode {
         let capabilities = self.protocol.capabilities();
         let stream = capabilities.stream;
         let tls = capabilities.tls;
-        let reality = stream;
+        let reality = self.protocol.supports_reality();
         let unused_username_credential = if self.username.is_some() {
             match self.protocol {
                 NodeProtocol::Trojan | NodeProtocol::VLess
@@ -669,7 +669,12 @@ impl FlatNode {
                 quic: flat.take_quic(),
             }),
             NodeProtocol::AnyTLS => {
-                let tls = flat.take_tls();
+                let mut tls = flat.take_tls();
+                if tls.reality_public_key.is_some()
+                    && tls.reality_spider_x.as_deref().is_none_or(str::is_empty)
+                {
+                    tls.reality_spider_x = Some("/".into());
+                }
                 OutboundConfig::AnyTls(AnyTlsConfig {
                     password: flat.anytls_password.take(),
                     network: flat.network.take(),
@@ -737,6 +742,14 @@ impl FlatNode {
                 semantic_error(source, setting.clone().field(field), message)
             })?;
         node.validate_detailed_at(source, setting)?;
+        // Validate first: address-only IPv6 cannot be split into a host and port by host().
+        if node.host.is_empty()
+            && node
+                .anytls()
+                .is_some_and(|config| config.tls.reality_public_key.is_some())
+        {
+            node.host = node.host().to_owned();
+        }
         if let Some(config) = node.vless_mut() {
             config.normalize();
         }

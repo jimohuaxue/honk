@@ -32,6 +32,26 @@ impl TlsOptions {
         }
     }
 
+    pub(crate) fn check_reality_peer(&self, key: &str) -> Result<(), (&'static str, &'static str)> {
+        if !crate::options::base64_decode_flexible(key).is_some_and(|bytes| bytes.len() == 32) {
+            return Err((
+                "reality_public_key",
+                "REALITY requires a 32-byte public key",
+            ));
+        }
+        let sid = self.reality_short_id.as_deref().unwrap_or("").trim();
+        if sid.len() > 16
+            || !sid.len().is_multiple_of(2)
+            || !sid.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err((
+                "reality_short_id",
+                "REALITY short ID must be at most 8 hex-encoded bytes",
+            ));
+        }
+        Ok(())
+    }
+
     /// True when the dial speaks TLS or authenticated REALITY.
     pub fn is_secure(&self) -> bool {
         self.enabled || matches!(self.effective_reality_public_key(), Ok(Some(_)))
